@@ -1,17 +1,45 @@
 # Trackora backend
 
-FastAPI endpoint for detecting likely potholes in road-video clips no longer than 10 seconds.
+FastAPI endpoint for detecting likely potholes in road-video clips no longer than 10 seconds. Detections are stored in PostgreSQL and served to the dashboard.
+
+See the [root README](../README.md) for the full stack, quick start, and troubleshooting.
 
 ## Setup
 
-```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
+1. Start PostgreSQL (Docker, published on host port 5433 because a native server may already own 5432):
 
-Open `http://127.0.0.1:8000/docs` to use the interactive API documentation.
+   ```powershell
+   cd ..
+   docker compose up -d db
+   docker compose ps
+   ```
+
+2. Create `backend/.env` from `.env.example`:
+
+   ```
+   DATABASE_URL=postgresql://trackora:trackora@127.0.0.1:5433/trackora
+   ```
+
+3. Install dependencies and run:
+
+   ```powershell
+   cd backend
+   if (-not (Test-Path .venv)) { python -m venv .venv }
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+   Bind to `0.0.0.0` so a physical phone on the LAN can reach the API. Open `http://127.0.0.1:8000/docs` for the interactive API documentation.
+
+   The `reports` table is created automatically on startup. Stop the database with `docker compose down`; add `-v` to delete its data.
+
+## Endpoints
+
+- `GET /health` — readiness probe.
+- `POST /api/v1/potholes/detect` — multipart upload of a `video` file, plus optional `latitude` and `longitude` form fields. Saves a report and returns the detection result.
+- `GET /api/v1/reports?limit=50` — newest reports first, for the dashboard.
+- `GET /media/<file>.jpg` — thumbnail of the first sampled frame.
 
 ## Request
 
