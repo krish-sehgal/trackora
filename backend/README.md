@@ -27,10 +27,10 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
    if (-not (Test-Path .venv)) { python -m venv .venv }
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
    ```
 
-   Bind to `0.0.0.0` so a physical phone on the LAN can reach the API. Open `http://127.0.0.1:8000/docs` for the interactive API documentation.
+   Bind to `0.0.0.0` so a physical phone on the LAN can reach the API. Open `http://127.0.0.1:8001/docs` for the interactive API documentation.
 
    The `reports` table is created automatically on startup. Stop the database with `docker compose down`; add `-v` to delete its data.
 
@@ -44,7 +44,7 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
 ## Request
 
 ```powershell
-curl.exe -X POST "http://127.0.0.1:8000/api/v1/potholes/detect" -F "video=@road-clip.mp4"
+curl.exe -X POST "http://127.0.0.1:8001/api/v1/potholes/detect" -F "video=@road-clip.mp4"
 ```
 
 The service accepts MP4, MOV, AVI, and WebM files up to 100 MB. Videos longer than 10 seconds are rejected with HTTP 422. The built-in detector is an OpenCV visual baseline; it is ready to be replaced by a trained pothole model for dependable real-world results.

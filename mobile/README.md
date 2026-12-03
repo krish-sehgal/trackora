@@ -17,7 +17,7 @@ See the [root README](../README.md) for the full stack, API, and database setup.
 2. Set `EXPO_PUBLIC_API_BASE_URL` to a reachable backend URL. A physical phone must use your computer's LAN IP, not `localhost`:
 
    ```
-   EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:8000
+   EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:8001
    ```
 
    Find the IP with:
@@ -32,7 +32,7 @@ See the [root README](../README.md) for the full stack, API, and database setup.
    ```powershell
    cd ..\backend
    .\.venv\Scripts\Activate.ps1
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
    ```
 
 ## Run

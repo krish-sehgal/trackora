@@ -24,7 +24,7 @@ The phone uploads a clip, the backend analyzes it, stores a report and a thumbna
 | Directory  | Stack                                        | Port | Role |
 |------------|----------------------------------------------|------|------|
 | `mobile/`  | Expo SDK 58, React Native 0.88, `expo-camera` | 8081 | Records and uploads a 10-second clip |
-| `backend/` | FastAPI, OpenCV, `psycopg`                    | 8000 | Detection, persistence, thumbnails |
+| `backend/` | FastAPI, OpenCV, `psycopg`                    | 8001 | Detection, persistence, thumbnails |
 | `frontend/`| Vite 8, React 19                              | 5173 | Report dashboard |
 | `compose.yaml` | PostgreSQL 17                            | 5433 | Shared report storage |
 
@@ -57,10 +57,12 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
 ```
 
-`--host 0.0.0.0` is required so the phone can reach the API. The `reports` table is created automatically on startup. Interactive docs: <http://127.0.0.1:8000/docs>.
+`--host 0.0.0.0` is required so the phone can reach the API. The `reports` table is created automatically on startup. Interactive docs: <http://127.0.0.1:8001/docs>.
+
+The API deliberately listens on **8001**, not 8000: local OpenAI-compatible runtimes such as vLLM default to 8000, and coding tools (for example OpenCode) periodically probe `http://127.0.0.1:8000/v1/models` for one. Keeping the API off 8000 avoids those stray 404s in the backend log.
 
 ### 3. Frontend
 
@@ -89,7 +91,7 @@ npx.cmd expo start -c
 Set `EXPO_PUBLIC_API_BASE_URL` in `mobile/.env` to your computer's LAN IP, for example:
 
 ```
-EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:8000
+EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:8001
 ```
 
 Find the IP with:
@@ -106,8 +108,8 @@ Scan the QR code in Expo Go, grant camera permission, and record a clip. After i
 | File | Variable | Example |
 |------|----------|---------|
 | `backend/.env` | `DATABASE_URL` | `postgresql://trackora:trackora@127.0.0.1:5433/trackora` |
-| `frontend/.env` | `VITE_API_BASE_URL` | `http://localhost:8000` |
-| `mobile/.env` | `EXPO_PUBLIC_API_BASE_URL` | `http://192.168.1.20:8000` |
+| `frontend/.env` | `VITE_API_BASE_URL` | `http://localhost:8001` |
+| `mobile/.env` | `EXPO_PUBLIC_API_BASE_URL` | `http://192.168.1.20:8001` |
 
 All three `.env` files are gitignored; the committed `.env.example` files are the templates. Use `127.0.0.1` for the backend connection string to avoid Windows resolving `localhost` to IPv6 while Docker publishes IPv4.
 
@@ -123,7 +125,7 @@ All three `.env` files are gitignored; the committed `.env.example` files are th
 Example upload:
 
 ```powershell
-curl.exe -X POST "http://127.0.0.1:8000/api/v1/potholes/detect" `
+curl.exe -X POST "http://127.0.0.1:8001/api/v1/potholes/detect" `
   -F "video=@road-clip.mp4" `
   -F "latitude=12.9719" -F "longitude=77.6412"
 ```
@@ -147,8 +149,8 @@ Severity is `High` for 3+ detections or confidence ≥ 0.75, `Medium` for 1–2,
 
 ```powershell
 docker compose ps
-curl.exe http://127.0.0.1:8000/health
-curl.exe http://127.0.0.1:8000/api/v1/reports
+curl.exe http://127.0.0.1:8001/health
+curl.exe http://127.0.0.1:8001/api/v1/reports
 
 cd frontend; npm run build; npm run lint
 cd ..\mobile; npx.cmd tsc --noEmit; npx.cmd expo-doctor
@@ -182,10 +184,10 @@ trackora/
 | Symptom | Fix |
 |---------|-----|
 | `psycopg` connection refused | Start Docker Desktop, then `docker compose up -d db`; wait for `healthy` |
-| Port 8000 requests hang or `address already in use` | A stale server owns the port. Check with `Get-NetTCPConnection -LocalPort 8000 -State Listen` and stop that PID |
-| Dashboard shows "could not reach the backend" | Backend is not running, or it is not on port 8000 |
+| Port 8001 requests hang or `address already in use` | A stale server owns the port. Check with `Get-NetTCPConnection -LocalPort 8001 -State Listen` and stop that PID |
+| Dashboard shows "could not reach the backend" | Backend is not running, or it is not on port 8001 |
 | CORS error in the browser | Serve the frontend on `http://localhost:5173` (allowed origin) or update `allow_origins` in `backend/app/main.py` |
-| Phone cannot reach the API | Same Wi-Fi, backend bound to `0.0.0.0`, Windows Firewall allows Python on 8000 and Node on 8081, and `EXPO_PUBLIC_API_BASE_URL` uses the LAN IP — never `localhost` |
+| Phone cannot reach the API | Same Wi-Fi, backend bound to `0.0.0.0`, Windows Firewall allows Python on 8001 and Node on 8081, and `EXPO_PUBLIC_API_BASE_URL` uses the LAN IP — never `localhost` |
 | Expo Go says the project is incompatible | Update Expo Go; this project targets SDK 58 |
 | Metro cannot resolve a module after changing dependencies | `npx.cmd expo start -c` |
 | Dashboard stays empty | No reports yet. Record a clip from the phone, or POST a sample with `curl.exe` |
