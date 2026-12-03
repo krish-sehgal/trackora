@@ -415,7 +415,7 @@
 
 .report-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
 }
 
@@ -703,10 +703,6 @@
 
 /* Detail view */
 
-.detail-page {
-  max-width: 1080px;
-}
-
 .back-btn {
   display: inline-flex;
   align-items: center;
@@ -864,6 +860,16 @@
 }
 
 /* Responsive */
+
+@media (pointer: coarse) {
+  .refresh-btn,
+  .filter-btn,
+  .back-btn,
+  .secondary-btn,
+  .notice-action {
+    min-height: 44px;
+  }
+}
 
 @media (max-width: 980px) {
   .stats-grid {

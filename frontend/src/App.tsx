@@ -453,7 +453,7 @@ function Dashboard({
                   type="search"
                   value={query}
                   onChange={(event) => onQueryChange(event.target.value)}
-                  placeholder="Search by report ID, location, or coordinates"
+                  placeholder="Search reports by ID or location"
                 />
               </label>
               <div className="filter-group" role="group" aria-label="Filter by severity">
@@ -504,17 +504,17 @@ function Dashboard({
 }
 
 function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => void }) {
-  const location = reportLocation(report)
   const coordinates = hasCoordinates(report)
     ? formatCoordinates(report.latitude, report.longitude)
     : 'Not captured'
   const mapHref = hasCoordinates(report)
     ? `https://www.google.com/maps/search/?api=1&query=${report.latitude},${report.longitude}`
     : null
+  const clipLength = `${report.durationSeconds.toFixed(1)}-second clip`
   const summary =
     report.potholesDetected === 0
-      ? `No pothole candidates were found across ${report.framesAnalyzed} sampled frames in this ${formatDuration(report.durationSeconds)} clip. Peak detector confidence was ${formatConfidence(report.confidence)}.`
-      : `${report.potholesDetected} pothole candidate${report.potholesDetected === 1 ? '' : 's'} found across ${report.framesAnalyzed} sampled frames in this ${formatDuration(report.durationSeconds)} clip. Peak detector confidence was ${formatConfidence(report.confidence)}.`
+      ? `No pothole candidates were found across ${report.framesAnalyzed} sampled frames in this ${clipLength}. Peak detector confidence was ${formatConfidence(report.confidence)}.`
+      : `${report.potholesDetected} pothole candidate${report.potholesDetected === 1 ? '' : 's'} found across ${report.framesAnalyzed} sampled frames in this ${clipLength}. Peak detector confidence was ${formatConfidence(report.confidence)}.`
 
   return (
     <main className="page detail-page">
@@ -599,7 +599,7 @@ function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => vo
             </dl>
             {mapHref && (
               <a className="map-link" href={mapHref} target="_blank" rel="noreferrer">
-                Open {location} in Maps
+                Open location in Maps
                 <Icon name="external" size={15} />
               </a>
             )}
