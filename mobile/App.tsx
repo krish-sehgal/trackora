@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { File } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import {
@@ -18,14 +19,6 @@ type DetectionResponse = {
   duration_seconds: number;
   frames_analyzed: number;
   potholes_detected: number;
-};
-
-const videoMetadata = (uri: string) => {
-  const extension = uri.split('?')[0].split('.').pop()?.toLowerCase();
-  if (extension === 'mov') return { extension: 'mov', type: 'video/quicktime' };
-  if (extension === 'avi') return { extension: 'avi', type: 'video/x-msvideo' };
-  if (extension === 'webm') return { extension: 'webm', type: 'video/webm' };
-  return { extension: 'mp4', type: 'video/mp4' };
 };
 
 export default function App() {
@@ -56,16 +49,10 @@ export default function App() {
       }
 
       setIsUploading(true);
-      const metadata = videoMetadata(recording.uri);
       const formData = new FormData();
-      formData.append(
-        'video',
-        {
-          uri: recording.uri,
-          name: `road-clip-${Date.now()}.${metadata.extension}`,
-          type: metadata.type,
-        } as unknown as Blob,
-      );
+      // Expo SDK 58's fetch builds multipart bodies itself and no longer accepts
+      // React Native's legacy `{ uri, name, type }` part. File implements Blob.
+      formData.append('video', new File(recording.uri));
 
       const response = await fetch(`${API_BASE_URL}/api/v1/potholes/detect`, {
         method: 'POST',
