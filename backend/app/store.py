@@ -96,7 +96,7 @@ def list_reports(limit: int = 50) -> list[dict[str, Any]]:
             """
             SELECT id, created_at, latitude, longitude, duration_seconds,
                    frames_analyzed, potholes_detected, max_confidence,
-                   severity, thumbnail_url
+                   severity, thumbnail_url, detections
             FROM reports
             ORDER BY created_at DESC, id DESC
             LIMIT %s

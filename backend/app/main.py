@@ -73,6 +73,7 @@ class ReportSummary(BaseModel):
     max_confidence: float
     severity: str
     thumbnail_url: str | None
+    detections: list[PotholeDetection]
 
 
 @app.get("/health")

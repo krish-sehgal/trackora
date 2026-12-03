@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import './App.css'
 import { fetchReports, mediaUrl } from './api'
-import type { ApiReport } from './api'
+import type { ApiDetection, ApiReport } from './api'
 
 type Severity = ApiReport['severity']
 type SeverityFilter = 'All' | Severity
@@ -19,6 +19,7 @@ type ReportView = {
   confidence: number
   severity: Severity
   thumbnailUrl: string | null
+  detections: ApiDetection[]
 }
 
 type IconName =
@@ -199,6 +200,7 @@ function toReportView(report: ApiReport): ReportView {
     confidence: report.max_confidence,
     severity: report.severity,
     thumbnailUrl: mediaUrl(report.thumbnail_url),
+    detections: report.detections ?? [],
   }
 }
 
@@ -503,6 +505,64 @@ function Dashboard({
   )
 }
 
+function EvidenceImage({ report }: { report: ReportView }) {
+  const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null)
+  // The evidence image is the first sampled frame, so only t=0 boxes line up with it.
+  const boxes = report.detections.filter((detection) => Math.abs(detection.timestamp_seconds) < 0.05)
+  const caption =
+    boxes.length > 0
+      ? `${boxes.length} pothole${boxes.length === 1 ? '' : 's'} marked in this frame`
+      : report.detections.length > 0
+        ? 'No potholes marked in the evidence frame'
+        : 'First frame of the analyzed clip'
+
+  return (
+    <figure className="detail-media">
+      {report.thumbnailUrl ? (
+        <div className="evidence-frame">
+          <div className="evidence-canvas">
+            <img
+              src={report.thumbnailUrl}
+              alt={`Evidence frame from report ${report.code}`}
+              onLoad={(event) => {
+                const image = event.currentTarget
+                setFrameSize({ width: image.naturalWidth, height: image.naturalHeight })
+              }}
+            />
+            {frameSize && boxes.length > 0 && (
+              <svg
+                className="evidence-overlay"
+                viewBox={`0 0 ${frameSize.width} ${frameSize.height}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {boxes.map((detection, index) => (
+                  <rect
+                    key={`${detection.timestamp_seconds}-${index}`}
+                    x={detection.bounding_box.x}
+                    y={detection.bounding_box.y}
+                    width={detection.bounding_box.width}
+                    height={detection.bounding_box.height}
+                  />
+                ))}
+              </svg>
+            )}
+          </div>
+        </div>
+      ) : (
+        <span className="detail-media-empty">
+          <Icon name="image" size={30} />
+          <span>No thumbnail was saved for this clip.</span>
+        </span>
+      )}
+      <figcaption>
+        <Icon name="image" size={14} />
+        {caption}
+      </figcaption>
+    </figure>
+  )
+}
+
 function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => void }) {
   const coordinates = hasCoordinates(report)
     ? formatCoordinates(report.latitude, report.longitude)
@@ -537,20 +597,7 @@ function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => vo
 
       <div className="detail-grid">
         <div className="detail-main">
-          <figure className="detail-media">
-            {report.thumbnailUrl ? (
-              <img src={report.thumbnailUrl} alt={`First frame from report ${report.code}`} />
-            ) : (
-              <span className="detail-media-empty">
-                <Icon name="image" size={30} />
-                <span>No thumbnail was saved for this clip.</span>
-              </span>
-            )}
-            <figcaption>
-              <Icon name="image" size={14} />
-              First frame of the analyzed clip
-            </figcaption>
-          </figure>
+          <EvidenceImage key={report.id} report={report} />
 
           <section className="panel detail-summary">
             <h2>Detection summary</h2>

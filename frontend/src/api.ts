@@ -1,5 +1,16 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8001').replace(/\/$/, '')
 
+export type ApiDetection = {
+  timestamp_seconds: number
+  confidence: number
+  bounding_box: {
+    x: number
+    y: number
+    width: number
+    height: number
+  }
+}
+
 export type ApiReport = {
   id: number
   created_at: string
@@ -11,6 +22,7 @@ export type ApiReport = {
   max_confidence: number
   severity: 'Low' | 'Medium' | 'High'
   thumbnail_url: string | null
+  detections: ApiDetection[]
 }
 
 export async function fetchReports(limit = 50): Promise<ApiReport[]> {
