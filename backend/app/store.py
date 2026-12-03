@@ -47,6 +47,8 @@ def init_db() -> None:
     """Create the reports table and index if they are missing."""
     with _connect() as conn:
         conn.execute(_CREATE_REPORTS)
+        conn.execute('ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence_timestamp DOUBLE PRECISION')
+        conn.execute('ALTER TABLE reports ADD COLUMN IF NOT EXISTS detector TEXT')
         conn.execute(_CREATE_INDEX)
 
 
@@ -61,6 +63,8 @@ def create_report(
     latitude: float | None,
     longitude: float | None,
     thumbnail_url: str | None,
+    evidence_timestamp: float | None = None,
+    detector: str | None = None,
 ) -> dict[str, Any]:
     """Insert one report and return its id and server timestamp."""
     with _connect() as conn:
@@ -68,8 +72,9 @@ def create_report(
             """
             INSERT INTO reports (
                 latitude, longitude, duration_seconds, frames_analyzed,
-                potholes_detected, max_confidence, severity, detections, thumbnail_url
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                potholes_detected, max_confidence, severity, detections, thumbnail_url,
+                evidence_timestamp, detector
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id, created_at
             """,
             (
@@ -82,6 +87,8 @@ def create_report(
                 severity,
                 Jsonb(detections),
                 thumbnail_url,
+                evidence_timestamp,
+                detector,
             ),
         ).fetchone()
         if row is None:
@@ -96,7 +103,7 @@ def list_reports(limit: int = 50) -> list[dict[str, Any]]:
             """
             SELECT id, created_at, latitude, longitude, duration_seconds,
                    frames_analyzed, potholes_detected, max_confidence,
-                   severity, thumbnail_url, detections
+                   severity, thumbnail_url, detections, evidence_timestamp, detector
             FROM reports
             ORDER BY created_at DESC, id DESC
             LIMIT %s

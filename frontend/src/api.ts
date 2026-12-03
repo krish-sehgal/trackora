@@ -1,6 +1,7 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8001').replace(/\/$/, '')
 
 export type ApiDetection = {
+  track_id?: number | null
   timestamp_seconds: number
   confidence: number
   bounding_box: {
@@ -12,6 +13,8 @@ export type ApiDetection = {
 }
 
 export type ApiReport = {
+  evidence_timestamp?: number | null
+  detector?: string | null
   id: number
   created_at: string
   latitude: number | null

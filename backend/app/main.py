@@ -2,23 +2,22 @@ from __future__ import annotations
 
 import tempfile
 import uuid
-from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from threading import Lock
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .detector import FrameDetection, detect_potholes
+from .detector import DetectorError, get_detector
+from .analysis import analyze_clip
 from .store import create_report, init_db, list_reports
 
-MAX_DURATION_SECONDS = 10.0
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
-SAMPLE_RATE_FPS = 2.0
+_analysis_lock = Lock()
 SUPPORTED_TYPES = {"video/mp4", "video/quicktime", "video/x-msvideo", "video/webm"}
 
 app = FastAPI(title="Trackora Pothole Detection API", version="0.1.0")
@@ -48,6 +47,7 @@ class PotholeDetection(BaseModel):
     timestamp_seconds: float
     confidence: float = Field(ge=0, le=1)
     bounding_box: BoundingBox
+    track_id: int | None = None
 
 
 class DetectionResponse(BaseModel):
@@ -60,6 +60,7 @@ class DetectionResponse(BaseModel):
     thumbnail_url: str | None = None
     detections: list[PotholeDetection]
     detector: str
+    evidence_timestamp: float | None = None
 
 
 class ReportSummary(BaseModel):
@@ -74,11 +75,17 @@ class ReportSummary(BaseModel):
     severity: str
     thumbnail_url: str | None
     detections: list[PotholeDetection]
+    detector: str | None = None
+    evidence_timestamp: float | None = None
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    try:
+        detector = get_detector()
+    except DetectorError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"status": "ok", "detector": detector.identity}
 
 
 def _save_upload(upload: UploadFile) -> Path:
@@ -95,42 +102,6 @@ def _save_upload(upload: UploadFile) -> Path:
         return Path(temp_file.name)
 
 
-def _video_frames(path: Path) -> Generator[tuple[float, object], None, None]:
-    capture = cv2.VideoCapture(str(path))
-    if not capture.isOpened():
-        raise HTTPException(status_code=422, detail="The uploaded file is not a readable video.")
-    fps = capture.get(cv2.CAP_PROP_FPS)
-    frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
-    if fps <= 0 or frame_count <= 0:
-        capture.release()
-        raise HTTPException(status_code=422, detail="Video metadata is invalid.")
-    duration = frame_count / fps
-    if duration > MAX_DURATION_SECONDS + 0.05:
-        capture.release()
-        raise HTTPException(status_code=422, detail="Video must be 10 seconds or shorter.")
-
-    interval = max(1, round(fps / SAMPLE_RATE_FPS))
-    index = 0
-    try:
-        while True:
-            ok, frame = capture.read()
-            if not ok:
-                break
-            if index % interval == 0:
-                yield index / fps, frame
-            index += 1
-    finally:
-        capture.release()
-
-
-def _severity(potholes_detected: int, max_confidence: float) -> str:
-    if potholes_detected >= 3 or max_confidence >= 0.75:
-        return "High"
-    if potholes_detected:
-        return "Medium"
-    return "Low"
-
-
 @app.post("/api/v1/potholes/detect", response_model=DetectionResponse)
 def detect_video(
     video: UploadFile = File(...),
@@ -139,72 +110,79 @@ def detect_video(
 ) -> DetectionResponse:
     """Analyze a road-video clip of up to ten seconds for likely potholes."""
     if video.content_type not in SUPPORTED_TYPES:
+        video.file.close()
         raise HTTPException(status_code=415, detail="Upload an MP4, MOV, AVI, or WebM video.")
 
     file_path: Path | None = None
+    thumbnail_path: Path | None = None
+    persisted = False
+    if not _analysis_lock.acquire(blocking=False):
+        video.file.close()
+        raise HTTPException(status_code=503, detail="Another clip is being analyzed; retry shortly.")
     try:
         file_path = _save_upload(video)
-        capture = cv2.VideoCapture(str(file_path))
-        fps = capture.get(cv2.CAP_PROP_FPS)
-        frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
-        capture.release()
-        if fps <= 0 or frame_count <= 0:
-            raise HTTPException(status_code=422, detail="Video metadata is invalid.")
-        duration = frame_count / fps
-        if duration > MAX_DURATION_SECONDS + 0.05:
-            raise HTTPException(status_code=422, detail="Video must be 10 seconds or shorter.")
-
-        raw_detections: list[FrameDetection] = []
-        frames_analyzed = 0
-        first_frame: Any | None = None
-        for timestamp, frame in _video_frames(file_path):
-            if first_frame is None:
-                first_frame = frame
-            frames_analyzed += 1
-            raw_detections.extend(detect_potholes(frame, timestamp))
+        result = analyze_clip(file_path)
+        duration, frames_analyzed = result.duration, result.frames
 
         detections = [
             PotholeDetection(
                 timestamp_seconds=round(item.timestamp_seconds, 3),
                 confidence=item.confidence,
+                track_id=track.id,
                 bounding_box=BoundingBox(
                     x=item.bbox[0], y=item.bbox[1], width=item.bbox[2], height=item.bbox[3]
                 ),
             )
-            for item in raw_detections
+            for track in result.tracks for item in track.detections
         ]
-        max_confidence = max((item.confidence for item in raw_detections), default=0.0)
+        detections.sort(key=lambda item: (item.timestamp_seconds, item.track_id))
+        max_confidence = result.confidence
+        count = len(result.tracks)
+        evidence_timestamp = round(result.evidence_timestamp, 3)
 
         thumbnail_url: str | None = None
-        if first_frame is not None:
+        if result.evidence_frame is not None:
             thumbnail_name = f"{uuid.uuid4().hex}.jpg"
-            cv2.imwrite(str(_THUMBNAIL_DIR / thumbnail_name), first_frame)
+            thumbnail_path = _THUMBNAIL_DIR / thumbnail_name
+            if not cv2.imwrite(str(thumbnail_path), result.evidence_frame):
+                raise RuntimeError('Could not save evidence thumbnail')
             thumbnail_url = f"/media/{thumbnail_name}"
 
         report = create_report(
             duration_seconds=round(duration, 3),
             frames_analyzed=frames_analyzed,
-            potholes_detected=len(detections),
+            potholes_detected=count,
             max_confidence=round(max_confidence, 3),
-            severity=_severity(len(detections), max_confidence),
+            severity=result.severity,
             detections=[item.model_dump(mode="json") for item in detections],
             latitude=latitude,
             longitude=longitude,
             thumbnail_url=thumbnail_url,
+            evidence_timestamp=evidence_timestamp,
+            detector=result.detector,
         )
+        persisted = True
 
         return DetectionResponse(
             id=report["id"],
             created_at=report["created_at"],
             duration_seconds=round(duration, 3),
             frames_analyzed=frames_analyzed,
-            potholes_detected=len(detections),
-            severity=_severity(len(detections), max_confidence),
+            potholes_detected=count,
+            severity=result.severity,
             thumbnail_url=thumbnail_url,
             detections=detections,
-            detector="opencv-baseline-heuristic",
+            detector=result.detector,
+            evidence_timestamp=evidence_timestamp,
         )
+    except DetectorError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
+        _analysis_lock.release()
+        if thumbnail_path and not persisted:
+            thumbnail_path.unlink(missing_ok=True)
         if file_path:
             file_path.unlink(missing_ok=True)
         video.file.close()

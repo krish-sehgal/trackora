@@ -27,7 +27,7 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
    if (-not (Test-Path .venv)) { python -m venv .venv }
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
+   uvicorn app.main:app --host 0.0.0.0 --port 8001
    ```
 
    Bind to `0.0.0.0` so a physical phone on the LAN can reach the API. Open `http://127.0.0.1:8001/docs` for the interactive API documentation.
@@ -39,7 +39,7 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
 - `GET /health` — readiness probe.
 - `POST /api/v1/potholes/detect` — multipart upload of a `video` file, plus optional `latitude` and `longitude` form fields. Saves a report and returns the detection result.
 - `GET /api/v1/reports?limit=50` — newest reports first, for the dashboard.
-- `GET /media/<file>.jpg` — thumbnail of the first sampled frame.
+- `GET /media/<file>.jpg` — best confirmed-detection evidence frame, or first-frame fallback.
 
 ## Request
 
@@ -47,4 +47,4 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
 curl.exe -X POST "http://127.0.0.1:8001/api/v1/potholes/detect" -F "video=@road-clip.mp4"
 ```
 
-The service accepts MP4, MOV, AVI, and WebM files up to 100 MB. Videos longer than 10 seconds are rejected with HTTP 422. The built-in detector is an OpenCV visual baseline; it is ready to be replaced by a trained pothole model for dependable real-world results.
+The service accepts MP4, MOV, AVI, and WebM files up to 100 MB. Videos longer than 10 seconds are rejected with HTTP 422. The detector uses the supplied ONNX checkpoint and counts confirmed tracks. Local-road accuracy has not yet been measured. See [evaluation and benchmarking](tools/README.md) and [model provenance](models/README.md).

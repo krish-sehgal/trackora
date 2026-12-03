@@ -1016,3 +1016,12 @@
     border-left: 0;
   }
 }
+.detector-id {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.detector-note {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}

@@ -8,6 +8,8 @@ type Severity = ApiReport['severity']
 type SeverityFilter = 'All' | Severity
 
 type ReportView = {
+  evidenceTimestamp: number | null
+  detector: string | null
   id: number
   code: string
   createdAt: string
@@ -189,6 +191,8 @@ function reportLocation(report: ReportView) {
 
 function toReportView(report: ApiReport): ReportView {
   return {
+    evidenceTimestamp: report.evidence_timestamp ?? null,
+    detector: report.detector ?? null,
     id: report.id,
     code: `TRK-${String(report.id).padStart(4, '0')}`,
     createdAt: report.created_at,
@@ -507,8 +511,8 @@ function Dashboard({
 
 function EvidenceImage({ report }: { report: ReportView }) {
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null)
-  // The evidence image is the first sampled frame, so only t=0 boxes line up with it.
-  const boxes = report.detections.filter((detection) => Math.abs(detection.timestamp_seconds) < 0.05)
+  const timestamp = report.evidenceTimestamp ?? 0
+  const boxes = report.detections.filter((detection) => Math.abs(detection.timestamp_seconds - timestamp) < 0.001)
   const caption =
     boxes.length > 0
       ? `${boxes.length} pothole${boxes.length === 1 ? '' : 's'} marked in this frame`
@@ -558,6 +562,7 @@ function EvidenceImage({ report }: { report: ReportView }) {
       <figcaption>
         <Icon name="image" size={14} />
         {caption}
+        {report.evidenceTimestamp !== null && ` at ${timestamp.toFixed(2)}s`}
       </figcaption>
     </figure>
   )
@@ -573,7 +578,7 @@ function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => vo
   const clipLength = `${report.durationSeconds.toFixed(1)}-second clip`
   const summary =
     report.potholesDetected === 0
-      ? `No pothole candidates were found across ${report.framesAnalyzed} sampled frames in this ${clipLength}. Peak detector confidence was ${formatConfidence(report.confidence)}.`
+      ? `No potholes were confirmed in this report from ${report.framesAnalyzed} sampled frames in this ${clipLength}. Peak reported confidence was ${formatConfidence(report.confidence)}.`
       : `${report.potholesDetected} pothole candidate${report.potholesDetected === 1 ? '' : 's'} found across ${report.framesAnalyzed} sampled frames in this ${clipLength}. Peak detector confidence was ${formatConfidence(report.confidence)}.`
 
   return (
@@ -602,6 +607,9 @@ function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => vo
           <section className="panel detail-summary">
             <h2>Detection summary</h2>
             <p>{summary}</p>
+            <p className="detector-note">{report.detector?.startsWith('onnx:')
+              ? 'Count estimates unique tracks confirmed across multiple frames. Confidence is a model score, not measured accuracy. Severity is an uncalibrated triage rule.'
+              : 'Legacy report: counts may include repeated detections across frames.'}</p>
           </section>
         </div>
 
@@ -642,6 +650,10 @@ function ReportDetail({ report, onBack }: { report: ReportView; onBack: () => vo
               <div>
                 <dt>Coordinates</dt>
                 <dd>{coordinates}</dd>
+              </div>
+              <div>
+                <dt>Detector</dt>
+                <dd className="detector-id">{report.detector ?? 'Legacy detector (not recorded)'}</dd>
               </div>
             </dl>
             {mapHref && (

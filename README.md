@@ -57,7 +57,7 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
+uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
 
 `--host 0.0.0.0` is required so the phone can reach the API. The `reports` table is created automatically on startup. Interactive docs: <http://127.0.0.1:8001/docs>.
@@ -120,7 +120,7 @@ All three `.env` files are gitignored; the committed `.env.example` files are th
 | `GET`  | `/health` | Readiness probe |
 | `POST` | `/api/v1/potholes/detect` | Multipart upload: `video` (required), `latitude`/`longitude` (optional). Analyzes, saves, returns the report |
 | `GET`  | `/api/v1/reports?limit=50` | Newest reports first |
-| `GET`  | `/media/<file>.jpg` | Thumbnail of the first sampled frame |
+| `GET`  | `/media/<file>.jpg` | Best confirmed-detection frame; first frame if none |
 
 Example upload:
 
@@ -141,9 +141,9 @@ Accepted formats: MP4, MOV, AVI, WebM, up to 100 MB and 10 seconds. Longer clips
 - `duration_seconds`, `frames_analyzed`, `potholes_detected`, `max_confidence`
 - `severity` (`Low` / `Medium` / `High`)
 - `detections` (`JSONB` — timestamp, confidence, bounding box)
-- `thumbnail_url`
+- `thumbnail_url`, `evidence_timestamp` (seconds), `detector` (model filename and SHA256)
 
-Severity is `High` for 3+ detections or confidence ≥ 0.75, `Medium` for 1–2, otherwise `Low`.
+New-report severity uses confirmed tracks and confidence as described below. Historical severity values remain unchanged.
 
 ## Verification
 
@@ -166,7 +166,7 @@ trackora/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py        # API, detection pipeline, persistence
-│   │   ├── detector.py    # OpenCV heuristic
+│   │   ├── detector.py    # ONNX inference and postprocessing
 │   │   └── store.py       # psycopg queries
 │   ├── data/thumbnails/   # generated, gitignored
 │   └── .env.example
@@ -195,9 +195,43 @@ trackora/
 
 ## Current limitations
 
-- The detector is a conservative OpenCV heuristic, not a trained model.
-- Only the first frame is stored per clip; the video itself is discarded.
+- The pretrained ONNX baseline has not been evaluated on labeled local roads. Confidence is not accuracy.
+- One evidence frame is stored per clip; the video itself is discarded.
 - The mobile app does not send GPS yet, so reports show `Location not captured`.
 - No authentication, report status updates, or real map tiles.
-- Schema changes are applied with `CREATE TABLE IF NOT EXISTS`; add Alembic before production use.
-- The dashboard's "Resolved this week" and "Avg. response time" cards are still static placeholders.
+- Schema creation and additive evidence migrations are idempotent; older reports retain their original counts.
+
+## Trained detector and unique counting
+
+The backend uses the supplied ONNX checkpoint with CPU inference, letterboxing,
+confidence filtering and NMS. It samples at 4 fps, matches boxes using IoU and
+centroid distance, and counts each track once after three sampled-frame hits.
+Only confirmed tracks contribute boxes, peak confidence and severity to reports.
+IDs are local to a clip; occlusion, camera motion and revisiting a pothole can
+still split or merge tracks. Counts are estimates, not guaranteed physical identities.
+
+Severity is an uncalibrated triage rule: zero confirmed tracks is Low; three or
+more with peak confidence >= 0.65 is High; other positive counts are Medium.
+It does not measure pothole depth. Evidence is the frame with the largest sum
+of confirmed detection scores, with earliest-frame tie breaking. Overlay boxes
+are shown only at its timestamp. Legacy null timestamps fall back to t=0 and
+legacy counts are explicitly identified in report details.
+
+Settings and defaults are in `backend/.env.example`: `POTHOLE_MODEL_PATH`,
+`POTHOLE_CONFIDENCE` (0.35), `POTHOLE_NMS_IOU` (0.45),
+`POTHOLE_INPUT_SIZE` (640), `POTHOLE_SAMPLE_FPS` (4),
+`POTHOLE_MIN_TRACK_HITS` (3), `POTHOLE_TRACK_MAX_GAP` (3 missed samples),
+and `POTHOLE_THREADS` (1). Restart after changing them. Run one backend worker
+without reload on the constrained machine. Concurrent analyses receive 503;
+model errors also return 503 instead of fabricated zero-detection reports.
+
+The POST response and report list add `evidence_timestamp` and `detector`;
+each confirmed per-frame detection adds `track_id`. GET reports allows null
+values for historical rows. The existing numeric `potholes_detected` now counts
+confirmed tracks in new reports. `/health` verifies model loading; it is not an
+accuracy claim or a continuous database probe.
+
+See [model provenance and restoration](backend/models/README.md) for the known
+license discrepancy and [evaluation, benchmark and fine-tuning instructions](backend/tools/README.md).
+No labeled-road precision, recall, F1 or mAP50 is claimed until the evaluation
+harness is run on real labels.
