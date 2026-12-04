@@ -27,6 +27,7 @@ type ReportView = {
 type IconName =
   | 'alert'
   | 'arrow-left'
+  | 'chevron-right'
   | 'clock'
   | 'external'
   | 'file'
@@ -48,6 +49,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   'arrow-left': <path d="M19 12H5M12 19l-7-7 7-7" />,
+  'chevron-right': <path d="m9 18 6-6-6-6" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -239,47 +241,54 @@ function StatCard({
   )
 }
 
-function ReportCard({ report, onOpen }: { report: ReportView; onOpen: (report: ReportView) => void }) {
+function ReportRow({ report, onOpen }: { report: ReportView; onOpen: (report: ReportView) => void }) {
+  const location = reportLocation(report)
+
   return (
-    <button
-      type="button"
-      className="report-card"
-      onClick={() => onOpen(report)}
-      aria-label={`Open ${report.code}, ${report.severity} severity, ${report.potholesDetected} potholes detected`}
-      title={`Detected ${formatDateTime(report.createdAt)}`}
-    >
-      <span className="report-thumb">
-        {report.thumbnailUrl ? (
-          <img src={report.thumbnailUrl} alt={`First frame from report ${report.code}`} loading="lazy" />
-        ) : (
-          <span className="thumb-empty">
-            <Icon name="image" size={22} />
-            <span>No preview</span>
+    <tr className="report-row" onClick={() => onOpen(report)}>
+      <td>
+        <div className="report-cell">
+          <span className="report-thumb">
+            {report.thumbnailUrl ? (
+              <img src={report.thumbnailUrl} alt="" loading="lazy" />
+            ) : (
+              <span className="thumb-empty">
+                <Icon name="image" size={16} />
+              </span>
+            )}
           </span>
-        )}
-      </span>
-      <span className="report-body">
-        <span className="report-top">
-          <span className="report-id">{report.code}</span>
-          <Badge severity={report.severity} />
+          <span className="report-identity">
+            <button
+              type="button"
+              className="report-link"
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpen(report)
+              }}
+              aria-label={`Open ${report.code}, ${report.severity} severity, ${report.potholesDetected} potholes detected`}
+            >
+              {report.code}
+            </button>
+            <span className="report-location" title={location}>
+              {location}
+            </span>
+          </span>
+        </div>
+      </td>
+      <td>
+        <Badge severity={report.severity} />
+      </td>
+      <td className="col-time report-time" title={formatDateTime(report.createdAt)}>
+        {relativeTime(report.createdAt)}
+      </td>
+      <td className="col-count report-number">{report.potholesDetected}</td>
+      <td className="col-confidence report-confidence">{formatConfidence(report.confidence)}</td>
+      <td className="report-open-cell">
+        <span className="row-arrow" aria-hidden="true">
+          <Icon name="chevron-right" size={16} />
         </span>
-        <strong className="report-location">{reportLocation(report)}</strong>
-        <span className="report-metrics">
-          <span>
-            <Icon name="clock" size={14} />
-            {relativeTime(report.createdAt)}
-          </span>
-          <span>
-            <Icon name="target" size={14} />
-            {report.potholesDetected} pothole{report.potholesDetected === 1 ? '' : 's'}
-          </span>
-          <span>
-            <Icon name="gauge" size={14} />
-            {formatConfidence(report.confidence)}
-          </span>
-        </span>
-      </span>
-    </button>
+      </td>
+    </tr>
   )
 }
 
@@ -323,9 +332,9 @@ function LoadingState() {
       </div>
       <div className="panel reports-panel" aria-hidden="true">
         <div className="skeleton skeleton-heading" />
-        <div className="report-grid">
+        <div className="table-skeleton">
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="skeleton skeleton-card" />
+            <div key={index} className="skeleton skeleton-row" />
           ))}
         </div>
       </div>
@@ -490,10 +499,33 @@ function Dashboard({
                 onAction={onClearFilters}
               />
             ) : (
-              <div className="report-grid">
-                {filtered.map((report) => (
-                  <ReportCard key={report.id} report={report} onOpen={onOpen} />
-                ))}
+              <div className="reports-table-wrap">
+                <table className="reports-table">
+                  <caption className="sr-only">Pothole reports</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Report</th>
+                      <th scope="col">Severity</th>
+                      <th scope="col" className="col-time">
+                        Captured
+                      </th>
+                      <th scope="col" className="col-count">
+                        Potholes
+                      </th>
+                      <th scope="col" className="col-confidence">
+                        Confidence
+                      </th>
+                      <th scope="col">
+                        <span className="sr-only">Open report</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((report) => (
+                      <ReportRow key={report.id} report={report} onOpen={onOpen} />
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </section>
