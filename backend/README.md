@@ -14,10 +14,30 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
    docker compose ps
    ```
 
-2. Create `backend/.env` from `.env.example`:
+2. Create `backend/.env` from `.env.example` if it does not exist:
 
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    ```
+
+   `backend/.env` key-value settings:
+
+   ```dotenv
    DATABASE_URL=postgresql://trackora:trackora@127.0.0.1:5433/trackora
+   POTHOLE_MODEL_PATH=models/pothole.onnx
+   POTHOLE_CONFIDENCE=0.35
+   POTHOLE_NMS_IOU=0.45
+   POTHOLE_INPUT_SIZE=640
+   POTHOLE_SAMPLE_FPS=4
+   POTHOLE_MIN_TRACK_HITS=3
+   POTHOLE_TRACK_MAX_GAP=3
+   POTHOLE_THREADS=1
+   ```
+
+   For a native PostgreSQL installation without Docker, change the database port:
+
+   ```dotenv
+   DATABASE_URL=postgresql://trackora:trackora@127.0.0.1:5432/trackora
    ```
 
 3. Install dependencies and run:
@@ -27,12 +47,19 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
    if (-not (Test-Path .venv)) { python -m venv .venv }
    .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
-   uvicorn app.main:app --host 0.0.0.0 --port 8001
+   uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
    ```
 
    Bind to `0.0.0.0` so a physical phone on the LAN can reach the API. Open `http://127.0.0.1:8001/docs` for the interactive API documentation.
 
    The `reports` table is created automatically on startup. Stop the database with `docker compose down`; add `-v` to delete its data.
+
+## Tests
+
+```powershell
+python -m pip install pytest
+python -m pytest tests/test_pipeline.py -q
+```
 
 ## Endpoints
 

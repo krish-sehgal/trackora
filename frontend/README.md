@@ -8,7 +8,13 @@ See the [root README](../README.md) for the full stack, quick start, and trouble
 
 1. Copy `.env.example` to `.env` and point it at the API:
 
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    ```
+
+   `frontend/.env` key-value setting:
+
+   ```dotenv
    VITE_API_BASE_URL=http://localhost:8001
    ```
 

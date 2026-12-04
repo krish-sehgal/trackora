@@ -105,11 +105,37 @@ Scan the QR code in Expo Go, grant camera permission, and record a clip. After i
 
 ## Configuration
 
-| File | Variable | Example |
-|------|----------|---------|
-| `backend/.env` | `DATABASE_URL` | `postgresql://trackora:trackora@127.0.0.1:5433/trackora` |
-| `frontend/.env` | `VITE_API_BASE_URL` | `http://localhost:8001` |
-| `mobile/.env` | `EXPO_PUBLIC_API_BASE_URL` | `http://192.168.1.20:8001` |
+### Backend: `backend/.env`
+
+```dotenv
+DATABASE_URL=postgresql://trackora:trackora@127.0.0.1:5433/trackora
+POTHOLE_MODEL_PATH=models/pothole.onnx
+POTHOLE_CONFIDENCE=0.35
+POTHOLE_NMS_IOU=0.45
+POTHOLE_INPUT_SIZE=640
+POTHOLE_SAMPLE_FPS=4
+POTHOLE_MIN_TRACK_HITS=3
+POTHOLE_TRACK_MAX_GAP=3
+POTHOLE_THREADS=1
+```
+
+Use port `5432` instead of `5433` for a native PostgreSQL installation:
+
+```dotenv
+DATABASE_URL=postgresql://trackora:trackora@127.0.0.1:5432/trackora
+```
+
+### Frontend: `frontend/.env`
+
+```dotenv
+VITE_API_BASE_URL=http://localhost:8001
+```
+
+### Mobile: `mobile/.env`
+
+```dotenv
+EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:8001
+```
 
 All three `.env` files are gitignored; the committed `.env.example` files are the templates. Use `127.0.0.1` for the backend connection string to avoid Windows resolving `localhost` to IPv6 while Docker publishes IPv4.
 
