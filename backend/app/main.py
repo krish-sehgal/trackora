@@ -51,8 +51,9 @@ class PotholeDetection(BaseModel):
 
 
 class DetectionResponse(BaseModel):
-    id: int
-    created_at: datetime
+    id: int | None = None
+    created_at: datetime | None = None
+    report_created: bool = True
     duration_seconds: float
     frames_analyzed: int
     potholes_detected: int
@@ -140,6 +141,21 @@ def detect_video(
         count = len(result.tracks)
         evidence_timestamp = round(result.evidence_timestamp, 3)
 
+        if count == 0:
+            return DetectionResponse(
+                id=None,
+                created_at=None,
+                report_created=False,
+                duration_seconds=round(duration, 3),
+                frames_analyzed=frames_analyzed,
+                potholes_detected=0,
+                severity=result.severity,
+                thumbnail_url=None,
+                detections=[],
+                detector=result.detector,
+                evidence_timestamp=None,
+            )
+
         thumbnail_url: str | None = None
         if result.evidence_frame is not None:
             thumbnail_name = f"{uuid.uuid4().hex}.jpg"
@@ -166,6 +182,7 @@ def detect_video(
         return DetectionResponse(
             id=report["id"],
             created_at=report["created_at"],
+            report_created=True,
             duration_seconds=round(duration, 3),
             frames_analyzed=frames_analyzed,
             potholes_detected=count,

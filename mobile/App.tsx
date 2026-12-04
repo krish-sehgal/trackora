@@ -16,6 +16,8 @@ const CLIP_SECONDS = 10;
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
 
 type DetectionResponse = {
+  id?: number | null;
+  report_created?: boolean;
   duration_seconds: number;
   frames_analyzed: number;
   potholes_detected: number;
@@ -116,7 +118,9 @@ export default function App() {
                 {result.potholes_detected ? 'Potholes detected' : 'No potholes detected'}
               </Text>
               <Text style={styles.resultText}>
-                {result.potholes_detected} candidate{result.potholes_detected === 1 ? '' : 's'} in {result.frames_analyzed} frames
+                {result.report_created === false
+                  ? 'Nothing was added to the dashboard.'
+                  : `${result.potholes_detected} candidate${result.potholes_detected === 1 ? '' : 's'} in ${result.frames_analyzed} frames`}
               </Text>
             </View>
           )}

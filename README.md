@@ -144,9 +144,9 @@ All three `.env` files are gitignored; the committed `.env.example` files are th
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET`  | `/health` | Readiness probe |
-| `POST` | `/api/v1/potholes/detect` | Multipart upload: `video` (required), `latitude`/`longitude` (optional). Analyzes, saves, returns the report |
-| `GET`  | `/api/v1/reports?limit=50` | Newest reports first |
-| `GET`  | `/media/<file>.jpg` | Best confirmed-detection frame; first frame if none |
+| `POST` | `/api/v1/potholes/detect` | Multipart upload: `video` (required), `latitude`/`longitude` (optional). Saves a report only when at least one pothole track is confirmed |
+| `GET`  | `/api/v1/reports?limit=50` | Newest saved reports first |
+| `GET`  | `/media/<file>.jpg` | Best confirmed-detection frame for a saved report |
 
 Example upload:
 
@@ -158,9 +158,11 @@ curl.exe -X POST "http://127.0.0.1:8001/api/v1/potholes/detect" `
 
 Accepted formats: MP4, MOV, AVI, WebM, up to 100 MB and 10 seconds. Longer clips return HTTP 422.
 
+A clip with zero confirmed pothole tracks is analyzed but not stored. The response has `report_created: false`, `id: null`, `potholes_detected: 0`, and no thumbnail, so the dashboard does not gain an empty report.
+
 ## Data model
 
-`reports` stores one row per analyzed clip:
+`reports` stores one row per analyzed clip that has at least one confirmed pothole track:
 
 - `id`, `created_at`
 - `latitude`, `longitude` (nullable until the mobile app sends GPS)
@@ -254,8 +256,10 @@ model errors also return 503 instead of fabricated zero-detection reports.
 The POST response and report list add `evidence_timestamp` and `detector`;
 each confirmed per-frame detection adds `track_id`. GET reports allows null
 values for historical rows. The existing numeric `potholes_detected` now counts
-confirmed tracks in new reports. `/health` verifies model loading; it is not an
-accuracy claim or a continuous database probe.
+confirmed tracks in new reports. A POST with no confirmed tracks returns
+`report_created: false` and `id: null` without inserting a row. `/health`
+verifies model loading; it is not an accuracy claim or a continuous database
+probe.
 
 See [model provenance and restoration](backend/models/README.md) for the known
 license discrepancy and [evaluation, benchmark and fine-tuning instructions](backend/tools/README.md).
