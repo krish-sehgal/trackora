@@ -165,7 +165,7 @@ A clip with zero confirmed pothole tracks is analyzed but not stored. The respon
 `reports` stores one row per analyzed clip that has at least one confirmed pothole track:
 
 - `id`, `created_at`
-- `latitude`, `longitude` (nullable until the mobile app sends GPS)
+- `latitude`, `longitude` (nullable when the app has no location permission or GPS fix)
 - `duration_seconds`, `frames_analyzed`, `potholes_detected`, `max_confidence`
 - `severity` (`Low` / `Medium` / `High`)
 - `detections` (`JSONB` — timestamp, confidence, bounding box)
@@ -225,7 +225,7 @@ trackora/
 
 - The pretrained ONNX baseline has not been evaluated on labeled local roads. Confidence is not accuracy.
 - One evidence frame is stored per clip; the video itself is discarded.
-- The mobile app does not send GPS yet, so reports show `Location not captured`.
+- Location is best-effort: if permission is denied or no GPS fix is available, the report is saved without coordinates and shows `Location not captured`.
 - No authentication, report status updates, or real map tiles.
 - Schema creation and additive evidence migrations are idempotent; older reports retain their original counts.
 

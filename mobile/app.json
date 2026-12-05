@@ -13,6 +13,12 @@
           "recordAudioAndroid": false
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Trackora to tag pothole reports with your location."
+        }
+      ],
       "expo-status-bar"
     ],
     "android": {

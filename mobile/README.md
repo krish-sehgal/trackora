@@ -1,6 +1,6 @@
 # Trackora mobile
 
-Expo React Native app that records a 10-second rear-camera road clip, uploads it to the Trackora API, and displays the detection result. Every upload is saved by the backend, so the report also appears on the web dashboard.
+Expo React Native app that records a 10-second rear-camera road clip, uploads it to the Trackora API, and displays the detection result. Reports with at least one confirmed pothole appear on the web dashboard; clips with no detections are analyzed but not saved.
 
 See the [root README](../README.md) for the full stack, API, and database setup.
 
@@ -48,18 +48,19 @@ Scan the QR code in Expo Go (`exp://<your-lan-ip>:8081`). The `-c` flag clears M
 ## What happens when you record
 
 1. The app requests camera permission and opens the rear camera.
-2. Tapping **Start recording** captures a 10-second clip.
-3. The clip is uploaded to `POST /api/v1/potholes/detect`.
-4. The result (pothole count and frames analyzed) appears on the phone.
-5. The backend stores the report and a thumbnail, so it shows up on the dashboard within 10 seconds.
+2. The first time you tap **Start recording**, it asks for location permission. Denying is allowed: the clip still records and uploads without coordinates.
+3. Tapping **Start recording** captures a 10-second clip while the current GPS position is read in parallel.
+4. The clip and, when available, `latitude`/`longitude` are uploaded to `POST /api/v1/potholes/detect`.
+5. The result (pothole count and frames analyzed) appears on the phone.
+6. The backend stores the report and a thumbnail, so it shows up on the dashboard within 10 seconds.
 
-A clip with no detections is still saved with `Low` severity.
+A clip with no confirmed potholes is analyzed but not saved.
 
 ### Current limitations
 
-- The app does not send GPS yet, so the dashboard shows `Location not captured`. Add `expo-location` and append `latitude`/`longitude` to the upload to fix this.
+- Location is best-effort. If permission is denied, location services are off, or no fix arrives within 5 seconds, the report is saved without coordinates and the dashboard shows `Location not captured`.
 - Only the first frame is kept as evidence; the video is discarded after analysis.
-- The detector is an OpenCV heuristic, not a trained model.
+- The detector is a pretrained ONNX model; it has not been evaluated on labeled local roads.
 
 ## Troubleshooting
 

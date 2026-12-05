@@ -1,5 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { File } from 'expo-file-system';
+import * as Location from 'expo-location';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import {
@@ -23,8 +24,39 @@ type DetectionResponse = {
   potholes_detected: number;
 };
 
+type Coordinates = {
+  latitude: number;
+  longitude: number;
+};
+
+async function ensureLocationPermission() {
+  try {
+    const current = await Location.getForegroundPermissionsAsync();
+    if (current.granted) return true;
+    if (!current.canAskAgain) return false;
+    const requested = await Location.requestForegroundPermissionsAsync();
+    return requested.granted;
+  } catch {
+    return false;
+  }
+}
+
+async function readCoordinates(): Promise<Coordinates | null> {
+  try {
+    const position = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (!position) return null;
+    return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const cameraRef = useRef<CameraView>(null);
+  const startingRef = useRef(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -33,17 +65,23 @@ export default function App() {
   const [result, setResult] = useState<DetectionResponse | null>(null);
 
   const recordAndAnalyze = async () => {
-    if (!cameraRef.current || isRecording || isUploading) return;
+    if (!cameraRef.current || isRecording || isUploading || startingRef.current) return;
     if (!API_BASE_URL) {
       Alert.alert('Backend URL missing', 'Set EXPO_PUBLIC_API_BASE_URL in your .env file.');
       return;
     }
 
+    startingRef.current = true;
     try {
       setResult(null);
       setElapsedSeconds(0);
+      // Ask before recording starts so the system dialog never interrupts a clip.
+      // A denial is not fatal: the clip still records and uploads without GPS.
+      const locationAllowed = await ensureLocationPermission();
       setIsRecording(true);
+      const locationPromise = locationAllowed ? readCoordinates() : Promise.resolve(null);
       const recording = await cameraRef.current.recordAsync({ maxDuration: CLIP_SECONDS });
+      const coordinates = await locationPromise;
       setIsRecording(false);
 
       if (!recording?.uri) {
@@ -55,6 +93,10 @@ export default function App() {
       // Expo SDK 58's fetch builds multipart bodies itself and no longer accepts
       // React Native's legacy `{ uri, name, type }` part. File implements Blob.
       formData.append('video', new File(recording.uri));
+      if (coordinates) {
+        formData.append('latitude', String(coordinates.latitude));
+        formData.append('longitude', String(coordinates.longitude));
+      }
 
       const response = await fetch(`${API_BASE_URL}/api/v1/potholes/detect`, {
         method: 'POST',
@@ -71,6 +113,7 @@ export default function App() {
       setIsRecording(false);
       Alert.alert('Analysis failed', error instanceof Error ? error.message : 'Please try again.');
     } finally {
+      startingRef.current = false;
       setIsUploading(false);
     }
   };
